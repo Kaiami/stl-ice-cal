@@ -22,11 +22,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-deploy:
+  # Build + upload in one job, deploy in a second job that needs it. The job
+  # boundary gives the artifact listing time to catch up with the upload. When
+  # upload and deploy are consecutive steps of one job, the deploy step's lookup
+  # can run a fraction of a second after the upload finalizes and intermittently
+  # comes back empty (actions/deploy-pages#451); splitting the jobs removes that
+  # race and also makes the duplicate-artifact re-run failure impossible.
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -47,6 +50,13 @@ jobs:
         with:
           path: public
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deploy
         uses: actions/deploy-pages@v4
